@@ -2,7 +2,6 @@ package com.jejs.trakvibe.playback
 
 import android.content.ComponentName
 import android.content.Context
-import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
@@ -15,6 +14,7 @@ class PlayerManager(context: Context) {
     private val appContext = context.applicationContext
 
     suspend fun connect() {
+        if (controller != null) return
         val token = SessionToken(
             appContext,
             ComponentName(appContext, MusicService::class.java)
@@ -33,7 +33,7 @@ class PlayerManager(context: Context) {
                         .setArtist(t.artist)
                         .setAlbumTitle(t.album)
                         .setArtworkUri(t.albumArtUri)
-                        .setExtras(Bundle().apply {
+                        .setExtras(android.os.Bundle().apply {
                             putLong("trackId", t.id)
                             putString("trackPath", t.filePath)
                         })
@@ -48,10 +48,10 @@ class PlayerManager(context: Context) {
         }
     }
 
+    fun getController(): MediaController? = controller
+
     fun release() {
         controller?.release()
         controller = null
     }
-
-    fun getController(): MediaController? = controller
 }

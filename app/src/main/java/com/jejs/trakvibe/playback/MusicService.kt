@@ -42,6 +42,9 @@ class MusicService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
 
+        // INICIALIZAMOS EL ECUALIZADOR AQUÍ
+        EqualizerManager.init(player.audioSessionId)
+
         player.addListener(object : Player.Listener {
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) = refreshWidget(player.isPlaying)
             override fun onIsPlayingChanged(isPlaying: Boolean) = refreshWidget(isPlaying)
@@ -90,6 +93,7 @@ class MusicService : MediaSessionService() {
             release()
             mediaSession = null
         }
+        EqualizerManager.release() // Liberamos el ecualizador
         super.onDestroy()
     }
 
