@@ -14,6 +14,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -89,15 +91,24 @@ fun NowPlayingScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
             Brush.verticalGradient(listOf(Color(0xFF222126), Color(0xFF111115), Color(0xFF0C0C10)))
         )
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val artworkSize = minOf(maxWidth * 0.84f, maxHeight * 0.42f).coerceAtLeast(190.dp)
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            val compactHeight = maxHeight < 720.dp
+            val artworkSize = minOf(
+                maxWidth * 0.82f,
+                maxHeight * if (compactHeight) 0.32f else 0.40f,
+                360.dp
+            ).coerceAtLeast(120.dp)
             Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
+                modifier = (if (compactHeight) {
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                } else {
+                    Modifier.fillMaxSize()
+                }).padding(horizontal = 22.dp, vertical = if (compactHeight) 4.dp else 8.dp),
+                verticalArrangement = if (compactHeight) Arrangement.spacedBy(12.dp) else Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    modifier = Modifier.fillMaxWidth().height(if (compactHeight) 48.dp else 54.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -143,7 +154,7 @@ fun NowPlayingScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
                             color = colors.onSurface,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
+                            maxLines = 2,
                             textAlign = TextAlign.Center,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -186,7 +197,11 @@ fun NowPlayingScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { viewModel.toggleShuffle() }) {
-                        Icon(Icons.Default.Shuffle, contentDescription = "Aleatorio", tint = if (viewModel.isShuffleOn) PlayerAccent else colors.onSurfaceVariant)
+                        Icon(
+                            Icons.Default.Shuffle,
+                            contentDescription = if (viewModel.isShuffleOn) "Aleatorio activado" else "Aleatorio desactivado",
+                            tint = if (viewModel.isShuffleOn) PlayerAccent else colors.onSurfaceVariant
+                        )
                     }
                     IconButton(onClick = { viewModel.previousTrack() }) {
                         Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = colors.onSurface, modifier = Modifier.size(34.dp))
@@ -203,7 +218,17 @@ fun NowPlayingScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
                         Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", tint = colors.onSurface, modifier = Modifier.size(34.dp))
                     }
                     IconButton(onClick = { viewModel.toggleRepeat() }) {
-                        Icon(Icons.Default.Repeat, contentDescription = "Repetir", tint = if (viewModel.repeatMode != Player.REPEAT_MODE_OFF) PlayerAccent else colors.onSurfaceVariant)
+                        val repeatOne = viewModel.repeatMode == Player.REPEAT_MODE_ONE
+                        val repeatOn = viewModel.repeatMode != Player.REPEAT_MODE_OFF
+                        Icon(
+                            imageVector = if (repeatOne) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                            contentDescription = when (viewModel.repeatMode) {
+                                Player.REPEAT_MODE_ONE -> "Repetir canción activado"
+                                Player.REPEAT_MODE_ALL -> "Repetir cola activado"
+                                else -> "Repetir desactivado"
+                            },
+                            tint = if (repeatOn) PlayerAccent else colors.onSurfaceVariant
+                        )
                     }
                 }
 
@@ -282,7 +307,7 @@ private fun FlippingArtwork(
                     error = painterResource(R.drawable.trakvibe_mark),
                     contentDescription = "Carátula de $title. Toca para voltear y ver el disco",
                     modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
+                    contentScale = ContentScale.Fit
                 )
             } else {
                 VinylRecord(Modifier.fillMaxSize(0.90f).graphicsLayer { rotationZ = vinylRotation }, PlayerAccent)

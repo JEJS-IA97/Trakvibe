@@ -1,7 +1,9 @@
 package com.jejs.trakvibe
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,10 +29,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val favDao = db.favoriteDao()
     private val playlistDao = db.playlistDao()
     private val scanner = MediaStoreScanner(application)
+    private val libraryPreferences = application.getSharedPreferences("music_library", 0)
 
     var allTracks by mutableStateOf<List<ScannedTrack>>(emptyList()); private set
     var isLoadingLibrary by mutableStateOf(true)
-    var selectedFolderUri by mutableStateOf<Uri?>(null); private set
+    var selectedFolderUri by mutableStateOf(
+        libraryPreferences.getString("folder_tree_uri", null)?.let(Uri::parse)
+    ); private set
+    var selectedFolderRelativePath by mutableStateOf(
+        libraryPreferences.getString("folder_relative_path", "Music") ?: "Music"
+    ); private set
 
     val favoriteIds = favDao.getFavoriteIds().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val playlists = playlistDao.getAllPlaylists().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -50,7 +58,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         viewModelScope.launch {
-            allTracks = scanner.scanAudio()
+            allTracks = scanner.scanAudio(selectedFolderRelativePath)
             isLoadingLibrary = false
         }
 
@@ -70,6 +78,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     isShuffleOn = playerManager.getController()?.shuffleModeEnabled ?: false
                     repeatMode = playerManager.getController()?.repeatMode ?: Player.REPEAT_MODE_OFF
                 }
+                override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                    isShuffleOn = shuffleModeEnabled
+                }
+                override fun onRepeatModeChanged(repeatModeValue: Int) {
+                    repeatMode = repeatModeValue
+                }
             })
             playerManager.getController()?.let { controller ->
                 isPlaying = controller.isPlaying
@@ -81,14 +95,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setMusicFolder(uri: Uri) {
         selectedFolderUri = uri
+        val relativePath = runCatching {
+            DocumentsContract.getTreeDocumentId(uri)
+                .substringAfter(':')
+                .replace('\\', '/')
+                .trim('/')
+        }.getOrNull().orEmpty().ifBlank { "Music" }
+        selectedFolderRelativePath = relativePath
+        libraryPreferences.edit()
+            .putString("folder_tree_uri", uri.toString())
+            .putString("folder_relative_path", relativePath)
+            .apply()
+        runCatching {
+            getApplication<Application>().contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
         viewModelScope.launch {
             isLoadingLibrary = true
-            val folderName = try {
-                val docId = android.provider.DocumentsContract.getTreeDocumentId(uri)
-                docId.split(":").lastOrNull()
-            } catch (e: Exception) { null }
-
-            allTracks = scanner.scanAudio(folderName)
+            allTracks = scanner.scanAudio(relativePath)
             isLoadingLibrary = false
         }
     }

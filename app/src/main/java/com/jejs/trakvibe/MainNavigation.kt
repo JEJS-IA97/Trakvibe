@@ -33,6 +33,13 @@ import androidx.navigation.compose.rememberNavController
 import coil.compose.AsyncImage
 import com.jejs.trakvibe.data.ScannedTrack
 
+private enum class LibrarySort(val label: String) {
+    TITLE("Título · A–Z"),
+    ARTIST("Artista · A–Z"),
+    ALBUM("Álbum · A–Z"),
+    DURATION("Duración")
+}
+
 @Composable
 fun MainNavigation(viewModel: PlayerViewModel) {
     val navController = rememberNavController()
@@ -110,6 +117,27 @@ fun MainNavigation(viewModel: PlayerViewModel) {
 fun SongsScreen(viewModel: PlayerViewModel) {
     val favorites = viewModel.favoriteIds.collectAsState().value
     var trackToAddToPlaylist by remember { mutableStateOf<Long?>(null) }
+    var searchText by remember { mutableStateOf("") }
+    var sortBy by remember { mutableStateOf(LibrarySort.TITLE) }
+    var sortDescending by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
+
+    val visibleTracks = remember(viewModel.allTracks, searchText, sortBy, sortDescending) {
+        val query = searchText.trim()
+        val matches = viewModel.allTracks.filter { track ->
+            query.isBlank() || track.title.contains(query, ignoreCase = true) ||
+                track.artist.contains(query, ignoreCase = true) ||
+                track.album.contains(query, ignoreCase = true) ||
+                track.filePath.substringAfterLast('/').contains(query, ignoreCase = true)
+        }
+        val sorted = when (sortBy) {
+            LibrarySort.TITLE -> matches.sortedBy { it.title.lowercase() }
+            LibrarySort.ARTIST -> matches.sortedWith(compareBy<ScannedTrack> { it.artist.lowercase() }.thenBy { it.title.lowercase() })
+            LibrarySort.ALBUM -> matches.sortedWith(compareBy<ScannedTrack> { it.album.lowercase() }.thenBy { it.title.lowercase() })
+            LibrarySort.DURATION -> matches.sortedBy { it.durationMs }
+        }
+        if (sortDescending) sorted.asReversed() else sorted
+    }
 
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -142,22 +170,87 @@ fun SongsScreen(viewModel: PlayerViewModel) {
             }
             Button(
                 onClick = { folderPickerLauncher.launch(null) },
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF282828))
             ) {
                 Icon(Icons.Default.Folder, contentDescription = null, tint = Color(0xFFFF8A65))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Elegir carpeta de música", color = Color.White)
+                Text("Carpeta: ${viewModel.selectedFolderRelativePath.substringAfterLast('/').ifBlank { "Música" }} · Cambiar", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
 
-            TrackList(
-                title = "Mi Música",
-                tracks = viewModel.allTracks,
-                favorites = favorites,
-                onTrackClick = { index -> viewModel.playTracks(viewModel.allTracks, index) },
-                onFavClick = { viewModel.toggleFavorite(it) },
-                onAddToPlaylistClick = { trackId -> trackToAddToPlaylist = trackId }
+            OutlinedTextField(
+                value = searchText,
+                onValueChange = { searchText = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                singleLine = true,
+                shape = RoundedCornerShape(24.dp),
+                placeholder = { Text("Busca una canción") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchText.isNotEmpty()) {
+                        IconButton(onClick = { searchText = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Borrar búsqueda")
+                        }
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color(0xFF63C49D),
+                    unfocusedBorderColor = Color(0xFF424247),
+                    cursorColor = Color(0xFF63C49D)
+                )
             )
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("${visibleTracks.size} canciones", color = Color.Gray, style = MaterialTheme.typography.labelLarge)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { sortDescending = !sortDescending }) {
+                        Icon(
+                            Icons.Default.SwapVert,
+                            contentDescription = if (sortDescending) "Orden descendente" else "Orden ascendente",
+                            tint = Color(0xFF63C49D)
+                        )
+                    }
+                    Box {
+                        TextButton(onClick = { showSortMenu = true }) {
+                            Icon(Icons.Default.Sort, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(sortBy.label)
+                        }
+                        DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                            LibrarySort.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.label) },
+                                    onClick = { sortBy = option; showSortMenu = false }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (visibleTracks.isEmpty()) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text(
+                        if (searchText.isBlank()) "No hay canciones en esta carpeta" else "No se encontraron canciones",
+                        color = Color.Gray
+                    )
+                }
+            } else {
+                TrackList(
+                    title = "Mi Música",
+                    tracks = visibleTracks,
+                    favorites = favorites,
+                    onTrackClick = { index -> viewModel.playTracks(visibleTracks, index) },
+                    onFavClick = { viewModel.toggleFavorite(it) },
+                    onAddToPlaylistClick = { trackId -> trackToAddToPlaylist = trackId }
+                )
+            }
         }
     }
 }

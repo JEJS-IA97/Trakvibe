@@ -4,11 +4,13 @@ Orden propuesto para continuar el reproductor local. La búsqueda queda primero;
 
 ## 1. Encontrar música rápido
 
-- [ ] **Búsqueda local** por título, artista, álbum y nombre de archivo, con resultados mientras se escribe.
+- [x] **Búsqueda local** por título, artista, álbum y nombre de archivo, con resultados mientras se escribe.
 - [ ] Historial de búsquedas, sugerencias recientes y acción para borrar el historial.
 - [ ] Acciones desde cada resultado: reproducir, reproducir a continuación, añadir a cola, favorito y añadir a playlist.
 - [ ] Vistas de biblioteca para canciones, álbumes, artistas, playlists y carpetas.
-- [ ] Ordenar por más recientes, más reproducidas, A–Z, artista y duración; filtro de canciones favoritas.
+- [x] Ordenar por título, artista, álbum y duración; cambiar entre orden ascendente y descendente.
+- [x] Usar `Music/` como carpeta inicial y conservar la carpeta que el usuario seleccione.
+- [ ] Ordenar por más recientes o más reproducidas y añadir filtros por favoritos.
 
 ## 2. Control de reproducción y cola
 
