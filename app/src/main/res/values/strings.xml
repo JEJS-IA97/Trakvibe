@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">TrakVibe</string>
+    <string name="widget_description">Controles y canción en reproducción</string>
+</resources>

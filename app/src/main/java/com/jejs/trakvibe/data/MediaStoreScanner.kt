@@ -1,0 +1,72 @@
+package com.jejs.trakvibe.data
+
+import android.content.ContentUris
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+class MediaStoreScanner(private val context: Context) {
+
+    suspend fun scanAudio(folderName: String? = null): List<ScannedTrack> = withContext(Dispatchers.IO) {
+        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        else
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.DATA // Necesario para filtrar por carpeta
+        )
+
+        var selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+        var selectionArgs: Array<String>? = null
+
+        if (folderName != null) {
+            selection += " AND ${MediaStore.Audio.Media.DATA} LIKE ?"
+            selectionArgs = arrayOf("%/$folderName/%")
+        }
+
+        val sortOrder = "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
+        val result = mutableListOf<ScannedTrack>()
+
+        context.contentResolver.query(collection, projection, selection, selectionArgs, sortOrder)?.use { c ->
+            val idCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val titleCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+            val artistCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+            val albumCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+            val albumIdCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+            val durCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            val dataCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
+
+            while (c.moveToNext()) {
+                val id = c.getLong(idCol)
+                val albumId = c.getLong(albumIdCol)
+                val contentUri = ContentUris.withAppendedId(collection, id)
+                val albumArtUri = ContentUris.withAppendedId(
+                    Uri.parse("content://media/external/audio/albumart"), albumId
+                )
+
+                result += ScannedTrack(
+                    id = id,
+                    title = c.getString(titleCol) ?: "Desconocido",
+                    artist = c.getString(artistCol) ?: "Desconocido",
+                    album = c.getString(albumCol) ?: "Desconocido",
+                    albumId = albumId,
+                    durationMs = c.getLong(durCol),
+                    filePath = c.getString(dataCol).orEmpty(),
+                    contentUri = contentUri,
+                    albumArtUri = albumArtUri
+                )
+            }
+        }
+        result
+    }
+}
